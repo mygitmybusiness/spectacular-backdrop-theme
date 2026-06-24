@@ -1,0 +1,1 @@
+/Users/dima/Sites/Shopify/spectacular-backdrop-theme/AGENTS.md

@@ -1,0 +1,169 @@
+{% comment %}
+  Main Collection Product Grid Section
+  Renders a collection's products with detailed product cards and interactive swatches.
+{% endcomment %}
+
+<div class="collection-page-container max-w-7xl mx-auto px-4 py-8">
+    <h1 class="text-3xl font-bold text-gray-900 mb-8">{{ collection.title }}</h1>
+  
+    <div 
+      class="collection-grid grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-x-4 gap-y-8"
+      id="ProductGridContainer"
+    >
+      {% paginate collection.products by section.settings.products_per_page %}
+        {% for product in collection.products %}
+          {%- liquid
+            assign current_variant = product.selected_or_first_available_variant
+            assign on_sale = false
+            if current_variant.compare_at_price > current_variant.price
+              assign on_sale = true
+            endif
+          -%}
+  
+          <div class="product-card group relative flex flex-col w-full bg-white border border-gray-100 p-3 rounded-lg shadow-sm hover:shadow-md transition-shadow duration-200" data-product-id="{{ product.id }}">
+            
+            <div class="relative w-full aspect-[4/5] overflow-hidden rounded-md bg-gray-50 mb-3">
+              {% if on_sale %}
+                <span class="absolute top-2 left-2 z-10 bg-red-600 text-white text-[11px] font-bold uppercase tracking-wider px-2 py-1 rounded shadow-sm">
+                  Sale
+                </span>
+              {% endif %}
+  
+              <a href="{{ product.url | within: collection }}" class="block w-full h-full">
+                {% if product.featured_image %}
+                  <img 
+                    src="{{ product.featured_image | image_url: width: 500 }}" 
+                    alt="{{ product.featured_image.alt | escape }}"
+                    class="product-card__image w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
+                    loading="lazy"
+                    width="400"
+                    height="500"
+                  >
+                {% else %}
+                  {{ 'product-1' | placeholder_svg_tag: 'w-full h-full object-cover bg-gray-200' }}
+                {% endif %}
+              </a>
+            </div>
+  
+            <div class="flex flex-col flex-grow text-left">
+              {% if section.settings.show_vendor and product.vendor %}
+                <span class="text-[11px] text-gray-400 uppercase tracking-widest mb-1">{{ product.vendor }}</span>
+              {% endif %}
+  
+              <h3 class="text-sm font-medium text-gray-800 mb-1.5 group-hover:text-blue-600 transition-colors">
+                <a href="{{ product.url | within: collection }}" class="block truncate">
+                  {{ product.title }}
+                </a>
+              </h3>
+  
+              <div class="flex items-center gap-2 mb-4">
+                {% if on_sale %}
+                  <span class="text-sm font-bold text-red-600">
+                    {{ current_variant.price | money }}
+                  </span>
+                  <span class="text-xs text-gray-400 line-through">
+                    {{ current_variant.compare_at_price | money }}
+                  </span>
+                {% else %}
+                  <span class="text-sm font-bold text-gray-900">
+                    {{ current_variant.price | money }}
+                  </span>
+                {% endif %}
+              </div>
+  
+              {%- for option in product.options_with_values -%}
+                {%- assign option_name = option.name | downcase -%}
+                {%- if option_name == 'color' or option_name == 'colour' -%}
+                  <div class="product-card__swatches flex flex-wrap gap-2 mt-auto pt-3 border-t border-gray-100">
+                    {%- for value in option.values -%}
+                      {%- liquid
+                        # Extract the matching image for this color variant
+                        assign variant_for_value = nil
+                        for variant in product.variants
+                          if variant.options contains value
+                            assign variant_for_value = variant
+                            break
+                          endif
+                        endfor
+                        
+                        assign swatch_image_url = ''
+                        if variant_for_value.image
+                          assign swatch_image_url = variant_for_value.image | image_url: width: 500
+                        endif
+                      -%}
+                      
+                      <button 
+                        type="button"
+                        class="swatch-btn w-5 h-5 rounded-full border border-gray-300 p-0.5 focus:outline-none transition-all hover:scale-110 {% if option.selected_value == value %}ring-2 ring-black ring-offset-1{% endif %}"
+                        title="{{ value }}"
+                        data-variant-image="{{ swatch_image_url }}"
+                        aria-label="Change color to {{ value }}"
+                      >
+                        <span class="block w-full h-full rounded-full pointer-events-none" style="background-color: {{ value | handle }}; shadow: inset 0 0 2px rgba(0,0,0,0.2);"></span>
+                      </button>
+                    {%- endfor -%}
+                  </div>
+                {%- endif -%}
+              {%- endfor -%}
+  
+            </div>
+          </div>
+        {% else %}
+          <p class="text-gray-500 col-span-full text-center py-12">No products found in this collection.</p>
+        {% endfor %}
+  
+        {% if paginate.pages > 1 %}
+          <div class="pagination col-span-full flex justify-center gap-4 mt-8 pt-6 border-t border-gray-100 text-sm">
+            {{ paginate | default_pagination }}
+          </div>
+        {% endif %}
+      {% endpaginate %}
+    </div>
+  </div>
+  
+  <script>
+    document.addEventListener('DOMContentLoaded', () => {
+      document.addEventListener('click', (event) => {
+        const swatch = event.target.closest('.swatch-btn');
+        if (!swatch) return;
+  
+        const newImageUrl = swatch.getAttribute('data-variant-image');
+        if (!newImageUrl) return;
+  
+        const productCard = swatch.closest('.product-card');
+        if (!productCard) return;
+  
+        const mainImage = productCard.querySelector('.product-card__image');
+        if (mainImage) {
+          mainImage.setAttribute('src', newImageUrl);
+        }
+        
+        // Update UI Ring Outline states active
+        productCard.querySelectorAll('.swatch-btn').forEach(btn => btn.classList.remove('ring-2', 'ring-black', 'ring-offset-1'));
+        swatch.classList.add('ring-2', 'ring-black', 'ring-offset-1');
+      });
+    });
+  </script>
+  
+  {% schema %}
+  {
+    "name": "Collection Product Grid",
+    "settings": [
+      {
+        "type": "range",
+        "id": "products_per_page",
+        "label": "Products per page",
+        "min": 4,
+        "max": 36,
+        "step": 4,
+        "default": 16
+      },
+      {
+        "type": "checkbox",
+        "id": "show_vendor",
+        "label": "Show product vendors",
+        "default": true
+      }
+    ]
+  }
+  {% endschema %}

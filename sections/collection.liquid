@@ -1,0 +1,164 @@
+{% comment %}
+  This section is used in the collection template to render collection page
+  listing all products within a collection.
+
+  https://shopify.dev/docs/storefronts/themes/architecture/templates/collection
+{% endcomment %}
+
+<h1>{{ collection.title }}</h1>
+
+<div class="collection-products">
+  {% paginate collection.products by 20 %}
+    {% for product in collection.products %}
+      {%- liquid
+        assign current_variant = product.selected_or_first_available_variant
+        assign on_sale = false
+        if current_variant.compare_at_price > current_variant.price
+          assign on_sale = true
+        endif
+      -%}
+      <div class="product-card flex flex-col w-full max-w-[315px]" data-product-id="{{ product.id }}">
+            
+        <div class="relative w-full overflow-hidden">
+          {% if on_sale %}
+            <div class="absolute top-[20px] left-[20px] block px-[13px] py-[6px] border-[1px] border-[#FF0000] text-[#FF0000] text-[16px] font-[500] rounded-full">
+              On Sale!
+            </div>
+          {% endif %}
+
+          <a href="{{ product.url | within: collection }}" class="block w-full h-full p-[20px] rounded-[10px] border-[1px] border-[#E8E8E8]">
+            {% if product.featured_image %}
+              <img 
+                src="{{ product.featured_image | image_url: width: 500 }}" 
+                alt="{{ product.featured_image.alt | escape }}"
+                class="product-card__image w-full h-[300px] object-cover max-h-[300px]"
+                loading="lazy"
+                width="275"
+                height="300"
+              >
+            {% else %}
+              {{ 'product-1' | placeholder_svg_tag: 'w-full h-full object-cover bg-gray-200' }}
+            {% endif %}
+          </a>
+        </div>
+
+        <div class="product-info flex flex-col flex-grow text-left">
+          {%- for option in product.options_with_values -%}
+            {%- assign option_name = option.name | downcase -%}
+            {%- if option_name == 'color' or option_name == 'colour' -%}
+              <div class="product-card__swatches flex flex-wrap gap-[8px] w-full my-[15px]">
+                {%- for value in option.values -%}
+                  {%- liquid
+                    assign variant_for_value = nil
+                    for variant in product.variants
+                      if variant.options contains value
+                        assign variant_for_value = variant
+                        break
+                      endif
+                    endfor
+                    
+                    assign swatch_image_url = ''
+                    if variant_for_value.image
+                      assign swatch_image_url = variant_for_value.image | image_url: width: 500
+                    endif
+                  -%}
+                  
+                  <button 
+                    type="button"
+                    class="swatch-btn block bg-none p-0 block w-[20px] h-[20px] rounded-full cursor-pointer border-none {% if option.selected_value == value %}ring-[1px] ring-[#0A4874] ring-offset-1{% endif %}"
+                    title="{{ value }}"
+                    data-variant-image="{{ swatch_image_url }}"
+                    aria-label="Swap color to {{ value }}"
+                    style="background-color: {{ value | handle }}"
+                  >
+                  </button>
+                {%- endfor -%}
+              </div>
+            {%- endif -%}
+          {%- endfor -%}
+
+          <div class="flex flex-col gap-[6px]">
+            {% if section.settings.show_vendor and product.vendor %}
+              <span class="text-[14px] leading-[1.15] text-[#111111] capitalize">{{ product.vendor }}</span>
+            {% endif %}
+
+            <h3 class="text-[#0A4874] text-[16px] leading-[1.15]">
+              <a href="{{ product.url | within: collection }}" class="block no-underline text-[#0A4874] active:text-[#0A4874]">
+                {{ product.title }}
+              </a>
+            </h3>
+
+            <div class="flex items-center gap-[8px] text-[14px] leading-[1.15]">
+              {% if on_sale %}
+                <span class="line-through">
+                  {{ current_variant.compare_at_price | money }}
+                </span>
+                <span class="text-[#f00]">
+                  {{ current_variant.price | money }}
+                </span>
+              {% else %}
+                <span class="">
+                  {{ current_variant.price | money }}
+                </span>
+              {% endif %}
+            </div>
+          </div>
+        </div>
+      </div>
+    {% endfor %}
+
+    {{ paginate | default_pagination }}
+  {% endpaginate %}
+</div>
+
+{% comment %} {% stylesheet %}
+  .collection-products {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(315px, 1fr));
+    padding: 20px 0;
+  }
+{% endstylesheet %} {% endcomment %}
+
+<script>
+  document.addEventListener('DOMContentLoaded', () => {
+    document.addEventListener('click', (event) => {
+      const swatch = event.target.closest('.swatch-btn');
+      if (!swatch) return;
+
+      const newImageUrl = swatch.getAttribute('data-variant-image');
+      if (!newImageUrl) return;
+
+      const productCard = swatch.closest('.product-card');
+      if (!productCard) return;
+
+      const mainImage = productCard.querySelector('.product-card__image');
+      if (mainImage) mainImage.setAttribute('src', newImageUrl);
+      
+      productCard.querySelectorAll('.swatch-btn').forEach(btn => btn.classList.remove('ring-[1px]', 'ring-[#0A4874]','ring-offset-1'));
+      swatch.classList.add('ring-[1px]', 'ring-[#0A4874]','ring-offset-1');
+    });
+  });
+</script>
+
+{% schema %}
+{
+  "name": "t:general.collection",
+  "settings": [
+    {
+      "type": "range",
+      "id": "products_per_page",
+      "label": "Products per page",
+      "min": 4,
+      "max": 36,
+      "step": 4,
+      "default": 16
+    },
+    {
+      "type": "checkbox",
+      "id": "show_vendor",
+      "label": "Show product vendors",
+      "default": true
+    }
+  ]
+}
+{% endschema %}
