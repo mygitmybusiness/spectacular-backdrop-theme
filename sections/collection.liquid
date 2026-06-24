@@ -16,28 +16,57 @@
         if current_variant.compare_at_price > current_variant.price
           assign on_sale = true
         endif
+
+        assign initial_primary_image = product.featured_image
+        if current_variant.image
+          assign initial_primary_image = current_variant.image
+        endif
+
+        assign initial_secondary_image = ''
+        if current_variant.metafields.custom.secondary_images.value
+          for image in current_variant.metafields.custom.secondary_images.value
+            assign initial_secondary_image = image | image_url: width: 275
+            break
+          endfor
+        endif
+
+        if initial_secondary_image == '' and product.images[1]
+          assign initial_secondary_image = product.images[1] | image_url: width: 275
+        endif
       -%}
+      
       <div class="product-card flex flex-col w-full max-w-[315px]" data-product-id="{{ product.id }}">
             
         <div class="relative w-full overflow-hidden">
-          {% if on_sale %}
-            <div class="absolute top-[20px] left-[20px] block px-[13px] py-[6px] border-[1px] border-[#FF0000] text-[#FF0000] text-[16px] font-[500] rounded-full">
+          <div class="sale-badge-container {% unless on_sale %}hidden{% endunless %}">
+            <div class="absolute z-10 top-[20px] left-[20px] block px-[13px] py-[6px] border-[1px] border-[#FF0000] text-[#FF0000] text-[16px] font-[500] rounded-full">
               On Sale!
             </div>
-          {% endif %}
+          </div>
 
-          <a href="{{ product.url | within: collection }}" class="block w-full h-full p-[20px] rounded-[10px] border-[1px] border-[#E8E8E8]">
-            {% if product.featured_image %}
-              <img 
-                src="{{ product.featured_image | image_url: width: 500 }}" 
-                alt="{{ product.featured_image.alt | escape }}"
-                class="product-card__image w-full h-[300px] object-cover max-h-[300px]"
-                loading="lazy"
-                width="275"
-                height="300"
-              >
+          <a href="{{ product.url | within: collection }}" class="image-hover-wrapper group block w-full h-full p-[20px] rounded-[10px] border-[1px] border-[#E8E8E8]">
+            {% if initial_primary_image %}
+              <div class="relative w-[275px] h-[300px] mx-auto">
+                <img 
+                  src="{{ initial_primary_image | image_url: width: 275 }}" 
+                  alt="{{ initial_primary_image.alt | escape }}"
+                  class="product-card__image absolute top-0 left-0 w-full h-full object-cover transition-opacity duration-300 ease-in-out group-hover:opacity-0"
+                  loading="lazy"
+                  width="275"
+                  height="300"
+                >
+                <img 
+                  src="{{ initial_secondary_image }}" 
+                  alt="{{ product.title | escape }} Hover Image"
+                  class="product-card__secondary-image absolute top-0 left-0 w-full h-full object-cover opacity-0 transition-opacity duration-300 ease-in-out group-hover:opacity-100"
+                  style="{% if initial_secondary_image == '' %}display: none;{% endif %}"
+                  loading="lazy"
+                  width="275"
+                  height="300"
+                >
+              </div>
             {% else %}
-              {{ 'product-1' | placeholder_svg_tag: 'w-full h-full object-cover bg-gray-200' }}
+              {{ 'product-1' | placeholder_svg_tag: 'w-[275px] h-[300px] object-cover bg-gray-200 mx-auto' }}
             {% endif %}
           </a>
         </div>
@@ -59,15 +88,38 @@
                     
                     assign swatch_image_url = ''
                     if variant_for_value.image
-                      assign swatch_image_url = variant_for_value.image | image_url: width: 500
+                      assign swatch_image_url = variant_for_value.image | image_url: width: 275
+                    else
+                      assign swatch_image_url = product.featured_image | image_url: width: 275
+                    endif
+
+                    assign data_variant_secondary_image = ''
+                    if variant_for_value.metafields.custom.secondary_images.value
+                      for image in variant_for_value.metafields.custom.secondary_images.value
+                        assign data_variant_secondary_image = image | image_url: width: 275
+                        break
+                      endfor
+                    endif
+                    
+                    if data_variant_secondary_image == '' and product.images[1]
+                      assign data_variant_secondary_image = product.images[1] | image_url: width: 275
+                    endif
+
+                    assign variant_on_sale = false
+                    if variant_for_value.compare_at_price > variant_for_value.price
+                      assign variant_on_sale = true
                     endif
                   -%}
                   
                   <button 
                     type="button"
-                    class="swatch-btn block bg-none p-0 block w-[20px] h-[20px] rounded-full cursor-pointer border-none {% if option.selected_value == value %}ring-[1px] ring-[#0A4874] ring-offset-1{% endif %}"
+                    class="swatch-btn block bg-none p-0 w-[20px] h-[20px] rounded-full cursor-pointer border-none {% if option.selected_value == value %}ring-[1px] ring-[#0A4874] ring-offset-1{% endif %}"
                     title="{{ value }}"
                     data-variant-image="{{ swatch_image_url }}"
+                    data-variant-secondary-image="{{ data_variant_secondary_image }}"
+                    data-price="{{ variant_for_value.price | money }}"
+                    data-compare-price="{% if variant_on_sale %}{{ variant_for_value.compare_at_price | money }}{% endif %}"
+                    data-on-sale="{{ variant_on_sale }}"
                     aria-label="Swap color to {{ value }}"
                     style="background-color: {{ value | handle }}"
                   >
@@ -88,16 +140,17 @@
               </a>
             </h3>
 
-            <div class="flex items-center gap-[8px] text-[14px] leading-[1.15]">
+            <div class="price-container flex items-center gap-[8px] text-[14px] leading-[1.15]">
               {% if on_sale %}
-                <span class="line-through">
+                <span class="compare-at-price line-through">
                   {{ current_variant.compare_at_price | money }}
                 </span>
-                <span class="text-[#f00]">
+                <span class="current-price text-[#f00]">
                   {{ current_variant.price | money }}
                 </span>
               {% else %}
-                <span class="">
+                <span class="compare-at-price line-through hidden"></span>
+                <span class="current-price">
                   {{ current_variant.price | money }}
                 </span>
               {% endif %}
@@ -125,14 +178,54 @@
       const swatch = event.target.closest('.swatch-btn');
       if (!swatch) return;
 
-      const newImageUrl = swatch.getAttribute('data-variant-image');
-      if (!newImageUrl) return;
-
       const productCard = swatch.closest('.product-card');
       if (!productCard) return;
 
+      const newImageUrl = swatch.getAttribute('data-variant-image');
       const mainImage = productCard.querySelector('.product-card__image');
-      if (mainImage) mainImage.setAttribute('src', newImageUrl);
+      if (mainImage && newImageUrl) {
+        mainImage.setAttribute('src', newImageUrl);
+      }
+
+      const newSecondaryUrl = swatch.getAttribute('data-variant-secondary-image');
+      const secondaryImage = productCard.querySelector('.product-card__secondary-image');
+      if (secondaryImage) {
+        if (newSecondaryUrl) {
+          secondaryImage.setAttribute('src', newSecondaryUrl);
+          secondaryImage.style.display = ''; 
+        } else {
+          secondaryImage.style.display = 'none';
+        }
+      }
+
+      const newPrice = swatch.getAttribute('data-price');
+      const newComparePrice = swatch.getAttribute('data-compare-price');
+      const isOnSale = swatch.getAttribute('data-on-sale') === 'true';
+
+      const currentPriceEl = productCard.querySelector('.current-price');
+      const comparePriceEl = productCard.querySelector('.compare-at-price');
+      const saleBadgeContainer = productCard.querySelector('.sale-badge-container');
+
+      if (currentPriceEl && newPrice) {
+        currentPriceEl.textContent = newPrice;
+        if (isOnSale) currentPriceEl.classList.add('text-[#f00]');
+        else currentPriceEl.classList.remove('text-[#f00]');
+      }
+
+      if (comparePriceEl) {
+        if (isOnSale && newComparePrice) {
+          comparePriceEl.textContent = newComparePrice;
+          comparePriceEl.classList.remove('hidden');
+        } else {
+          comparePriceEl.textContent = '';
+          comparePriceEl.classList.add('hidden');
+        }
+      }
+
+      if (saleBadgeContainer) {
+        if (isOnSale) saleBadgeContainer.classList.remove('hidden');
+        else saleBadgeContainer.classList.add('hidden');
+      }
       
       productCard.querySelectorAll('.swatch-btn').forEach(btn => btn.classList.remove('ring-[1px]', 'ring-[#0A4874]','ring-offset-1'));
       swatch.classList.add('ring-[1px]', 'ring-[#0A4874]','ring-offset-1');
